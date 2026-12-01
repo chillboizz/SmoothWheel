@@ -16,8 +16,8 @@ macOS làm mượt con lăn của Magic Mouse và trackpad, nhưng chuột rời
 | **Tăng tốc** / Acceleration | Lăn nhanh liên tiếp thì mỗi nấc đi xa hơn, tối đa ×6 |
 | **Đảo chiều cuộn** / Reverse scrolling | Chỉ áp dụng cho chuột, trackpad giữ nguyên |
 | **Shift + lăn** | Thành cuộn ngang |
-| **Ctrl + nút sườn chuột** | Chuyển desktop: nút 4 sang trái, nút 5 sang phải |
-| **Ctrl + lăn dọc** | Lên = Mission Control, xuống = App Windows (Windows: Task View / hiện desktop) |
+| **Ctrl + lăn ngang** | Chuyển desktop sang trái / phải (Windows: desktop ảo) |
+| **Ctrl + nút sườn chuột** | Nút 4 = Mission Control, nút 5 = App Windows (Windows: Task View / hiện desktop) |
 | **Nút hông chuột** / Side buttons | Back/Forward trong các app không hiểu nút 4/5 (Safari, Finder, Telegram) |
 | **Click giữa 2 lần** / Double middle click | Khoá màn hình |
 | **% pin chuột** / Mouse battery | Hiện phần trăm pin chuột Bluetooth cạnh icon thanh menu (macOS) |

@@ -11,9 +11,9 @@ Bản port Win32 của SmoothWheel: C thuần, một file `.exe` duy nhất, kh�
 | Đảo chiều cuộn | Đảo cả cuộn dọc lẫn cuộn ngang | Tắt |
 | Tốc độ / độ mượt **riêng cho cuộn dọc và cuộn ngang** | Cửa sổ "Tốc độ & độ mượt…" có 4 thanh trượt: tốc độ 25–500 % của một nấc, độ mượt 10–350 ms. Có nút "Đặt lại mặc định" | 100 %, 70 ms |
 | Shift + lăn | Thành cuộn ngang (dùng tốc độ/độ mượt của cuộn ngang) | Có |
-| Ctrl + nút sườn chuột (XBUTTON1/2) | Win+Ctrl+←/→: chuyển desktop ảo | Bật |
-| Ctrl + lăn dọc | Lên = Task View (Win+Tab), xuống = hiện màn hình nền (Win+D). Nhả Ctrl ảo trong lúc gửi phím, vì Win+Ctrl+D sẽ tạo desktop mới | **Tắt** (Ctrl + lăn là zoom trong nhiều app) |
-| Đảo chiều Ctrl + cuộn | Áp dụng cho cả 2 cử chỉ Ctrl ở trên | Tắt |
+| Ctrl + gạt ngang | Win+Ctrl+←/→: chuyển desktop ảo, tối đa một lần mỗi 450 ms | Bật |
+| Ctrl + nút sườn chuột | XBUTTON1 = Task View (Win+Tab), XBUTTON2 = hiện màn hình nền (Win+D). Nhả Ctrl ảo trong lúc gửi phím, vì Win+Ctrl+D sẽ tạo desktop mới. Không có cooldown: mỗi lần bấm là một lần | Bật |
+| Đảo chiều Ctrl | Áp dụng cho cả 2 cử chỉ Ctrl ở trên | Tắt |
 | Nút hông chuột | Chỉ áp dụng cho app nằm trong bảng `SIDE_BUTTON_APPS`, hiện chỉ có `Telegram.exe`: nút Back gửi phím Esc. Trình duyệt và Explorer đã tự hỗ trợ nút hông | Bật |
 | Click giữa 2 lần | `LockWorkStation()`. Click thứ nhất vẫn tới app như bình thường, chỉ click thứ hai (trong thời gian double-click của hệ thống) bị chặn | Bật |
 | Giữ phím bổ trợ | Con lăn: Ctrl/Alt/Win + lăn (trừ các cử chỉ Ctrl ở trên) để nguyên cho app, ví dụ zoom. Nút hông và click giữa: đang giữ Ctrl/Alt/Win/Shift thì không can thiệp | — |

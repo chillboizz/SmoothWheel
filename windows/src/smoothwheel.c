@@ -36,7 +36,7 @@ enum {
 };
 
 enum { // tray menu commands
-    ID_ENABLED = 100, ID_REVERSE, ID_SETTINGS, ID_CTRL_DESKTOPS, ID_CTRL_VERTICAL, ID_CTRL_REVERSE,
+    ID_ENABLED = 100, ID_REVERSE, ID_SETTINGS, ID_CTRL_DESKTOPS, ID_CTRL_SIDE, ID_CTRL_REVERSE,
     ID_SIDE_BUTTONS, ID_MIDDLE_LOCK, ID_LANG_VI, ID_LANG_EN, ID_AUTOSTART, ID_ABOUT, ID_QUIT,
 };
 
@@ -54,7 +54,7 @@ typedef struct {
     DWORD enabled, reverse;
     DWORD speed[2];  // percent of a normal notch; 0 = vertical, 1 = horizontal
     DWORD smooth[2]; // ease-out time constant in ms (bigger = longer glide)
-    DWORD ctrlDesktops, ctrlVertical, ctrlReverse;
+    DWORD ctrlDesktops, ctrlSideButtons, ctrlReverse;
     DWORD sideButtons, middleLock;
     DWORD vietnamese;
 } Settings;
@@ -72,8 +72,10 @@ static const struct { const wchar_t *name; DWORD *value; DWORD def; } SETTINGS[]
     { L"SpeedH", &S.speed[1], DEFAULT_SPEED },   // tilt wheel / Shift + wheel
     { L"SmoothV", &S.smooth[0], DEFAULT_SMOOTH },
     { L"SmoothH", &S.smooth[1], DEFAULT_SMOOTH },
-    { L"CtrlDesktops", &S.ctrlDesktops, 1 },     // Ctrl + mouse side buttons = switch virtual desktop
-    { L"CtrlVertical", &S.ctrlVertical, 0 },     // off: Ctrl + wheel is zoom in most Windows apps
+    { L"CtrlDesktops", &S.ctrlDesktops, 1 },     // Ctrl + horizontal wheel = switch virtual desktop
+    // Renamed from L"CtrlVertical" (the old Ctrl + vertical wheel gesture) so an upgrading
+    // user who had switched that one off does not inherit it switched off here.
+    { L"CtrlSideButtons", &S.ctrlSideButtons, 1 }, // Ctrl + mouse side buttons = Task View / show desktop
     { L"CtrlReverse", &S.ctrlReverse, 0 },       // flip the Ctrl + desktop / wheel gestures
     { L"SideButtons", &S.sideButtons, 1 },       // side buttons -> Back keys in apps listed below
     { L"MiddleLock", &S.middleLock, 1 },         // double middle click locks the screen
@@ -157,12 +159,17 @@ static void run_gesture(Gesture g) {
     INPUT in[10];
     UINT n = 0;
     if (g == G_LEFT || g == G_RIGHT) {
-        // Ctrl is physically held: adding Win + arrow makes Win+Ctrl+Left/Right (switch desktop).
+        // Win+Ctrl+Left/Right switches virtual desktop. The gesture runs here on the UI thread,
+        // one message later than the wheel tick, so the user may already have let Ctrl go — and
+        // a bare Win+Left would snap the window instead. Hold Ctrl ourselves when it is not down.
         WORD arrow = g == G_LEFT ? VK_LEFT : VK_RIGHT;
+        BOOL ctrl = key_down(VK_CONTROL);
+        if (!ctrl) in[n++] = key_input(VK_LCONTROL, FALSE);
         in[n++] = key_input(VK_LWIN, FALSE);
         in[n++] = key_input(arrow, FALSE);
         in[n++] = key_input(arrow, TRUE);
         in[n++] = key_input(VK_LWIN, TRUE);
+        if (!ctrl) in[n++] = key_input(VK_LCONTROL, TRUE);
     } else {
         // Win+Tab (Task View) / Win+D (show desktop). Ctrl is released around it,
         // because Win+Ctrl+D would create a new virtual desktop instead.
@@ -279,10 +286,10 @@ static void post_gesture(Gesture g) {
     PostMessageW(g_hwnd, WM_APP_GESTURE, g, 0);
 }
 
-/// Same, without the cooldown: a button click is one deliberate gesture already,
-/// unlike a wheel flick that arrives as a burst of notches.
+/// Same, without the cooldown: a button click is one deliberate gesture already, unlike a wheel
+/// flick that arrives as a burst of notches. It also leaves lastGesture alone — the cooldown
+/// belongs to the wheel, and a button press must not mute the next flick.
 static void post_gesture_now(Gesture g) {
-    lastGesture = GetTickCount64();
     PostMessageW(g_hwnd, WM_APP_GESTURE, g, 0);
 }
 
@@ -293,9 +300,9 @@ static BOOL on_wheel(BOOL horizontal, short delta) {
 
     BOOL ctrl = key_down(VK_CONTROL);
     if (ctrl && !key_down(VK_SHIFT) && !key_down(VK_MENU) && !win_down()) {
-        // Switching desktops lives on Ctrl + the side buttons (see on_xbutton).
+        // Task View / show desktop lives on Ctrl + the side buttons (see on_xbutton).
         BOOL positive = (notches > 0) != (S.ctrlReverse != 0);
-        if (!horizontal && S.ctrlVertical) { post_gesture(positive ? G_UP : G_DOWN); return TRUE; }
+        if (horizontal && S.ctrlDesktops) { post_gesture(positive ? G_RIGHT : G_LEFT); return TRUE; }
     }
 
     if (!S.enabled) return FALSE;
@@ -334,12 +341,12 @@ static BOOL on_xbutton(BOOL down, WORD button) {
         swallowedX &= ~button;
         return TRUE;
     }
-    // Ctrl + side button: switch virtual desktop (XBUTTON1 = left, XBUTTON2 = right).
+    // Ctrl + side button: XBUTTON1 = Task View, XBUTTON2 = show desktop.
     if (key_down(VK_CONTROL) && !key_down(VK_SHIFT) && !key_down(VK_MENU) && !win_down()) {
-        if (!S.ctrlDesktops) return FALSE;
-        BOOL left = (button == XBUTTON1) != (S.ctrlReverse != 0);
+        if (!S.ctrlSideButtons) return FALSE;
+        BOOL up = (button == XBUTTON1) != (S.ctrlReverse != 0);
         swallowedX |= button;
-        post_gesture_now(left ? G_LEFT : G_RIGHT);
+        post_gesture_now(up ? G_UP : G_DOWN);
         return TRUE;
     }
     if (!S.sideButtons || any_modifier()) return FALSE;
@@ -541,11 +548,11 @@ static void show_menu(void) {
     add_item(m, ID_REVERSE, TR(L"Đảo chiều cuộn", L"Reverse scroll direction"), S.reverse);
     add_item(m, ID_SETTINGS, TR(L"Tốc độ && độ mượt…", L"Speed && smoothness…"), 0);
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    add_item(m, ID_CTRL_DESKTOPS, TR(L"Ctrl + nút sườn chuột: chuyển desktop", L"Ctrl + mouse side buttons: switch desktops"),
+    add_item(m, ID_CTRL_DESKTOPS, TR(L"Ctrl + cuộn ngang: chuyển desktop", L"Ctrl + horizontal scroll: switch desktops"),
              S.ctrlDesktops);
-    add_item(m, ID_CTRL_VERTICAL, TR(L"Ctrl + cuộn dọc: Task View / Desktop", L"Ctrl + vertical scroll: Task View / Desktop"),
-             S.ctrlVertical);
-    add_item(m, ID_CTRL_REVERSE, TR(L"Đảo chiều Ctrl + chuyển desktop / cuộn", L"Reverse Ctrl + switch / scroll direction"), S.ctrlReverse);
+    add_item(m, ID_CTRL_SIDE, TR(L"Ctrl + nút sườn chuột: Task View / Desktop", L"Ctrl + mouse side buttons: Task View / Desktop"),
+             S.ctrlSideButtons);
+    add_item(m, ID_CTRL_REVERSE, TR(L"Đảo chiều Ctrl + cuộn / nút sườn", L"Reverse Ctrl + scroll / side button direction"), S.ctrlReverse);
     add_item(m, ID_SIDE_BUTTONS, TR(L"Nút hông: Back cho Telegram", L"Side buttons: Back in Telegram"), S.sideButtons);
     add_item(m, ID_MIDDLE_LOCK, TR(L"Click giữa 2 lần: khoá màn hình", L"Double middle click: lock screen"), S.middleLock);
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
@@ -580,7 +587,7 @@ static void on_command(UINT id) {
     case ID_REVERSE: toggle(&S.reverse); break;
     case ID_SETTINGS: open_settings(); break;
     case ID_CTRL_DESKTOPS: toggle(&S.ctrlDesktops); break;
-    case ID_CTRL_VERTICAL: toggle(&S.ctrlVertical); break;
+    case ID_CTRL_SIDE: toggle(&S.ctrlSideButtons); break;
     case ID_CTRL_REVERSE: toggle(&S.ctrlReverse); break;
     case ID_SIDE_BUTTONS: toggle(&S.sideButtons); break;
     case ID_MIDDLE_LOCK: toggle(&S.middleLock); break;

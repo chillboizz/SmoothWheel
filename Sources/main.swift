@@ -23,8 +23,11 @@ enum Settings {
             "smoothnessH": 0.07,
             "acceleration": 0.35,   // extra multiplier per consecutive fast tick
             "maxMultiplier": 6.0,   // acceleration cap
-            "ctrlSwitchSpaces": true, // Ctrl + mouse side buttons (4/5) switch desktops (Spaces)
-            "ctrlVerticalArrows": true, // Ctrl + vertical wheel = Ctrl+Up / Ctrl+Down
+            "ctrlSwitchSpaces": true, // Ctrl + horizontal wheel switches desktops (Spaces)
+            // Ctrl + mouse side buttons (4/5) = Mission Control / App Windows.
+            // Renamed from "ctrlVerticalArrows" (which gated the old Ctrl + vertical wheel gesture)
+            // so an upgrading user who had switched that one off does not inherit it switched off.
+            "ctrlSideButtons": true,
             "spaceReverse": false,    // flip the direction of the Ctrl + desktop / wheel gestures
             "sideButtons": true,      // mouse buttons 4/5 -> Back/Forward keys in apps listed below
             "middleClickLock": true,  // double middle click (wheel press) locks the screen
@@ -55,7 +58,7 @@ enum Settings {
     static var sideButtons: Bool { get { d.bool(forKey: "sideButtons") } set { d.set(newValue, forKey: "sideButtons") } }
 
     static var ctrlSwitchSpaces: Bool { get { d.bool(forKey: "ctrlSwitchSpaces") } set { d.set(newValue, forKey: "ctrlSwitchSpaces") } }
-    static var ctrlVerticalArrows: Bool { get { d.bool(forKey: "ctrlVerticalArrows") } set { d.set(newValue, forKey: "ctrlVerticalArrows") } }
+    static var ctrlSideButtons: Bool { get { d.bool(forKey: "ctrlSideButtons") } set { d.set(newValue, forKey: "ctrlSideButtons") } }
     static var spaceReverse: Bool { get { d.bool(forKey: "spaceReverse") } set { d.set(newValue, forKey: "spaceReverse") } }
 
     static var enabled: Bool { get { d.bool(forKey: "enabled") } set { d.set(newValue, forKey: "enabled") } }
@@ -184,11 +187,14 @@ final class CtrlArrows {
     private var lastSend = 0.0
 
     /// `immediate` skips the cooldown: a button click is one deliberate gesture already,
-    /// unlike a wheel flick that arrives as a burst of ticks.
+    /// unlike a wheel flick that arrives as a burst of ticks. It also leaves `lastSend` alone —
+    /// the cooldown belongs to the wheel, and a button press must not mute the next flick.
     func send(_ arrow: Arrow, immediate: Bool = false) {
-        let now = CACurrentMediaTime()
-        guard immediate || now - lastSend >= cooldown else { return }
-        lastSend = now
+        if !immediate {
+            let now = CACurrentMediaTime()
+            guard now - lastSend >= cooldown else { return }
+            lastSend = now
+        }
         // Real arrow keys carry the Fn + numeric-pad flags; mimic them so the hotkey matches.
         postKey(arrow.rawValue, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad])
     }
@@ -459,13 +465,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let flags = event.flags
         if flags.contains(.maskControl), flags.intersection([.maskCommand, .maskAlternate, .maskShift]).isEmpty {
-            // Ctrl + vertical wheel: up = Mission Control, down = application windows.
-            // (Switching desktops is on Ctrl + the side buttons, see handleSideButton.)
+            // Ctrl + horizontal wheel (tilt / thumb wheel): switch desktop on the current display.
+            // (Mission Control is on Ctrl + the side buttons, see handleSideButton.)
             let dx = tickAmount(event, .scrollWheelEventFixedPtDeltaAxis2, .scrollWheelEventDeltaAxis2)
-            let dy = tickAmount(event, .scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventDeltaAxis1)
-            if dx == 0, dy != 0, Settings.ctrlVerticalArrows {
-                // Positive axis-1 delta = wheel rolled up.
-                ctrlArrows.send((dy > 0) != Settings.spaceReverse ? .up : .down)
+            if dx != 0, Settings.ctrlSwitchSpaces {
+                // Positive axis-2 delta = wheel pushed left.
+                ctrlArrows.send((dx > 0) != Settings.spaceReverse ? .left : .right)
                 return nil
             }
         }
@@ -485,8 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil // swallow the original tick
     }
 
-    /// Middle click (index 2) = hold to lock screen; button 4 (index 3) = Back, button 5 (index 4) = Forward;
-    /// with Ctrl held those two buttons switch desktop instead.
+    /// Middle click (index 2) = double click to lock screen; button 4 (index 3) = Back, button 5 (index 4) = Forward;
+    /// with Ctrl held those two buttons open Mission Control / App Windows instead.
     /// Returns true if the event should be swallowed.
     private func handleSideButton(down: Bool, event: CGEvent) -> Bool {
         let button = event.getIntegerValueField(.mouseEventButtonNumber)
@@ -495,11 +500,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !down { return swallowedButtons.remove(button) != nil }
 
         let flags = event.flags
-        // Ctrl + side button: switch desktop on the current display (button 4 = left, button 5 = right).
+        // Ctrl + side button: button 4 (back) = Mission Control, button 5 (forward) = App Windows.
         if flags.contains(.maskControl), flags.intersection([.maskCommand, .maskAlternate, .maskShift]).isEmpty {
-            guard Settings.ctrlSwitchSpaces else { return false }
+            guard Settings.ctrlSideButtons else { return false }
             swallowedButtons.insert(button)
-            ctrlArrows.send((button == 3) != Settings.spaceReverse ? .left : .right, immediate: true)
+            ctrlArrows.send((button == 3) != Settings.spaceReverse ? .up : .down, immediate: true)
             return true
         }
         // With any other modifier held, leave the click to the app.
@@ -578,11 +583,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      action: #selector(resetScrollFeel), keyEquivalent: "").target = self
 
         menu.addItem(.separator())
-        addToggle(menu, tr("Ctrl + nút sườn chuột: chuyển desktop", "Ctrl + mouse side buttons: switch desktops"),
+        addToggle(menu, tr("Ctrl + cuộn ngang: chuyển desktop", "Ctrl + horizontal scroll: switch desktops"),
                   Settings.ctrlSwitchSpaces, #selector(toggleSpaces))
-        addToggle(menu, tr("Ctrl + cuộn dọc: Ctrl + ↑ / ↓ (Mission Control)", "Ctrl + vertical scroll: Ctrl + ↑ / ↓ (Mission Control)"),
-                  Settings.ctrlVerticalArrows, #selector(toggleCtrlVertical))
-        addToggle(menu, tr("Đảo chiều Ctrl + chuyển desktop / cuộn", "Reverse Ctrl + switch / scroll direction"),
+        addToggle(menu, tr("Ctrl + nút sườn chuột: Mission Control / App Windows", "Ctrl + mouse side buttons: Mission Control / App Windows"),
+                  Settings.ctrlSideButtons, #selector(toggleCtrlSideButtons))
+        addToggle(menu, tr("Đảo chiều Ctrl + cuộn / nút sườn", "Reverse Ctrl + scroll / side button direction"),
                   Settings.spaceReverse, #selector(toggleSpaceReverse))
         addToggle(menu, tr("Nút hông: Back/Forward cho Safari, Finder, Telegram",
                            "Side buttons: Back/Forward in Safari, Finder, Telegram"),
@@ -639,7 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleEnabled() { Settings.enabled.toggle(); rebuildMenu() }
     @objc private func toggleReverse() { Settings.reverse.toggle(); rebuildMenu() }
     @objc private func toggleSpaces() { Settings.ctrlSwitchSpaces.toggle(); rebuildMenu() }
-    @objc private func toggleCtrlVertical() { Settings.ctrlVerticalArrows.toggle(); rebuildMenu() }
+    @objc private func toggleCtrlSideButtons() { Settings.ctrlSideButtons.toggle(); rebuildMenu() }
     @objc private func toggleSpaceReverse() { Settings.spaceReverse.toggle(); rebuildMenu() }
     @objc private func toggleSideButtons() { Settings.sideButtons.toggle(); rebuildMenu() }
     @objc private func toggleMiddleClickLock() { Settings.middleClickLock.toggle(); rebuildMenu() }
