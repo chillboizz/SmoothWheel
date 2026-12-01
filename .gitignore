@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Build output (rebuild with ./build.sh)
+build/
+
+# Windows build output (rebuild with windows/build.sh)
+windows/dist/
+windows.zip
+
+# Prompt cá nhân, không public
+windows/PROMPT_WINDOWS.md

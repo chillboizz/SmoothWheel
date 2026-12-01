@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- SmoothWheel app icon — by chillboizz -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9B6BFF"/>
+      <stop offset="0.5" stop-color="#5146E8"/>
+      <stop offset="1" stop-color="#1497E6"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="0.28" cy="0.18" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9DEFF"/>
+    </linearGradient>
+    <linearGradient id="wheel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2EE6F5"/>
+      <stop offset="1" stop-color="#5B5BF6"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#140F45" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#140F45" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Background squircle (macOS icon grid: 824px tile with 100px margin) -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sheen)"/>
+
+  <!-- Smooth glide trails -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <path d="M 215 455 C 262 446, 305 441, 352 440" stroke-width="30" opacity="0.85"/>
+    <path d="M 170 530 C 238 522, 298 520, 348 522" stroke-width="30" opacity="0.55"/>
+    <path d="M 225 605 C 272 600, 312 600, 358 604" stroke-width="30" opacity="0.3"/>
+  </g>
+
+  <!-- Floor shadow -->
+  <ellipse cx="560" cy="790" rx="175" ry="34" fill="url(#shadow)"/>
+
+  <!-- Mouse, tilted forward as if gliding -->
+  <g transform="rotate(14 560 520)">
+    <rect x="430" y="300" width="260" height="440" rx="130" fill="url(#body)"/>
+    <path d="M 560 300 L 560 492" stroke="#B9C0F2" stroke-width="8" stroke-linecap="round"/>
+    <!-- Wheel with motion ghosts (backing hides the divider behind the ghosts) -->
+    <rect x="536" y="318" width="48" height="160" rx="24" fill="#F7F8FF"/>
+    <rect x="536" y="318" width="48" height="84" rx="24" fill="url(#wheel)" opacity="0.2"/>
+    <rect x="536" y="348" width="48" height="96" rx="24" fill="url(#wheel)" opacity="0.42"/>
+    <rect x="536" y="370" width="48" height="108" rx="24" fill="url(#wheel)"/>
+  </g>
+</svg>
