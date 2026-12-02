@@ -15,7 +15,9 @@
 #include <wchar.h>
 
 #define APP_NAME L"SmoothWheel"
-#define APP_VERSION L"1.0"
+#ifndef APP_VERSION
+#define APP_VERSION L"1.1.0" // windows/build.sh passes the real version in
+#endif
 #define REG_KEY L"Software\\chillboizz\\SmoothWheel"
 #define RUN_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define IDI_APP 1
@@ -376,7 +378,10 @@ static BOOL on_middle(BOOL down, DWORD time) {
     return FALSE;
 }
 
+static DWORD lastHookCall; // GetTickCount() of the last mouse_hook call (see check_hook)
+
 static LRESULT CALLBACK mouse_hook(int code, WPARAM wp, LPARAM lp) {
+    lastHookCall = GetTickCount();
     const MSLLHOOKSTRUCT *m = (const MSLLHOOKSTRUCT *)lp;
     // Leave our own input and other tools' injected input (e.g. touchpad drivers) alone.
     if (code == HC_ACTION && m->dwExtraInfo != SW_MAGIC && !(m->flags & LLMHF_INJECTED)) {
@@ -604,6 +609,41 @@ static void on_command(UINT id) {
     }
 }
 
+// MARK: - Hook health
+//
+// Windows removes a low-level hook without telling anyone when its callback runs past
+// LowLevelHooksTimeout; the handle stays valid and the hook is simply never called again.
+// The hook runs on this thread and sees every mouse event, movement included, so: if the
+// pointer moved during a whole check period and the hook was not called once, it is gone.
+
+#define HOOK_CHECK_MS 2000
+#define HOOK_REINSTALL_GAP_MS 10000
+enum { TIMER_HOOK_CHECK = 1 };
+static POINT lastCursor;
+static DWORD lastReinstall;
+
+static BOOL install_hook(void) {
+    if (g_hook) UnhookWindowsHookEx(g_hook);
+    g_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, g_inst, 0);
+    lastHookCall = lastReinstall = GetTickCount();
+    // Clicks may have gone missing while the hook was gone: an up we never saw would leave its
+    // button marked as swallowed and eat the next, unrelated up.
+    swallowedX = 0;
+    swallowMiddleUp = FALSE;
+    lastMiddleClick = 0;
+    return g_hook != NULL;
+}
+
+static void check_hook(void) {
+    POINT p;
+    if (!GetCursorPos(&p)) return; // e.g. the secure desktop is showing
+    BOOL moved = p.x != lastCursor.x || p.y != lastCursor.y;
+    lastCursor = p;
+    DWORD now = GetTickCount();
+    if (moved && now - lastHookCall > HOOK_CHECK_MS && now - lastReinstall > HOOK_REINSTALL_GAP_MS)
+        install_hook();
+}
+
 static LRESULT CALLBACK main_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_APP_TRAY:
@@ -613,6 +653,13 @@ static LRESULT CALLBACK main_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_KEY: tap_key((WORD)wp); return 0;
     case WM_APP_LOCK: LockWorkStation(); return 0;
     case WM_COMMAND: on_command(LOWORD(wp)); return 0;
+    case WM_TIMER:
+        if (wp == TIMER_HOOK_CHECK) check_hook();
+        return 0;
+    case WM_POWERBROADCAST:
+        // Back from sleep: hooks often die across it, so put ours back without waiting.
+        if (wp == PBT_APMRESUMEAUTOMATIC) install_hook();
+        return TRUE;
     case WM_DESTROY:
         Shell_NotifyIconW(NIM_DELETE, &nid);
         PostQuitMessage(0);
@@ -668,8 +715,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     tray_update(NIM_ADD);
 
-    g_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, inst, 0);
-    if (!g_hook) {
+    if (install_hook()) {
+        GetCursorPos(&lastCursor);
+        SetTimer(g_hwnd, TIMER_HOOK_CHECK, HOOK_CHECK_MS, NULL);
+    } else {
         MessageBoxW(NULL, TR(L"Không cài được mouse hook, SmoothWheel sẽ thoát.",
                              L"Could not install the mouse hook. SmoothWheel will quit."),
                     APP_NAME, MB_ICONERROR);

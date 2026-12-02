@@ -1,12 +1,20 @@
 // SmoothWheel for Windows — resources. Author: chillboizz
 #include <windows.h>
 
+// windows/build.sh passes the real version in; these are only the fallbacks.
+#ifndef SW_VER_COMMA
+#define SW_VER_COMMA 1,1,0,0
+#endif
+#ifndef SW_VER_STR
+#define SW_VER_STR "1.1.0"
+#endif
+
 1 ICON "SmoothWheel.ico"
 1 24 "app.manifest" // RT_MANIFEST
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION SW_VER_COMMA
+PRODUCTVERSION SW_VER_COMMA
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -16,12 +24,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "chillboizz"
       VALUE "FileDescription", "SmoothWheel - smooth mouse scrolling"
-      VALUE "FileVersion", "1.0.0"
+      VALUE "FileVersion", SW_VER_STR
       VALUE "InternalName", "SmoothWheel"
       VALUE "LegalCopyright", "Copyright (C) 2026 chillboizz"
       VALUE "OriginalFilename", "SmoothWheel.exe"
       VALUE "ProductName", "SmoothWheel"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "ProductVersion", SW_VER_STR
     END
   END
   BLOCK "VarFileInfo"

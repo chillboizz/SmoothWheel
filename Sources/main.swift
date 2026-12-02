@@ -384,12 +384,98 @@ final class MenuSlider: NSSlider {
     @objc private func changed() { onChange?(doubleValue) }
 }
 
+// MARK: - Event tap health
+
+/// Keeps the event tap working. Two things can quietly break it, and neither tells the user —
+/// the wheel just goes back to jumping a notch at a time:
+///   - macOS switches the tap off when a callback runs too long or the user forces input
+///     through. It says so with a tapDisabled event, so the tap can be switched back on.
+///   - After sleep, a user switch or a long run, a tap can stop receiving events while it
+///     still reports itself enabled. Nothing announces that, so it has to be noticed.
+/// For the second case a global NSEvent monitor acts as a witness: it gets mouse events
+/// after the tap has had its turn. If the witness keeps seeing events the tap never saw,
+/// the tap is dead and gets rebuilt. Everything here runs on the main thread, like the tap.
+final class TapHealth {
+    /// Throw the tap away and create a new one.
+    var rebuild: (() -> Void)?
+
+    /// Last time the tap callback ran.
+    private var lastSeen = CACurrentMediaTime()
+    /// Recent times macOS switched the tap off, to tell a one-off from a loop.
+    private var offTimes: [Double] = []
+    private var reenablePending = false
+    /// Events the witness saw in a row that the tap did not.
+    private var misses = 0
+    private var lastRebuild = 0.0
+    private var witness: Any?
+    private var wakeObservers: [NSObjectProtocol] = []
+
+    func start() {
+        witness = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel, .otherMouseDown, .otherMouseUp]) {
+            [weak self] e in self?.witnessed(e)
+        }
+        // Waking up and coming back to this user session are when taps die most often:
+        // rebuild straight away rather than wait to notice.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            wakeObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.rebuildNow()
+            })
+        }
+    }
+
+    /// The tap callback ran. Call this first thing in the callback.
+    func sawEvent() {
+        lastSeen = CACurrentMediaTime()
+        misses = 0
+    }
+
+    /// macOS switched the tap off. Switch it back on at once, unless it keeps happening:
+    /// then hold off a little longer each time instead of fighting the system in a loop.
+    func switchedOff(reenable: @escaping () -> Void) {
+        let now = CACurrentMediaTime()
+        offTimes = offTimes.filter { now - $0 < 30 } + [now]
+        // Up to 5 in 30 s: right away. After that 2, 4, 8, 16, then 30 s.
+        let extra = offTimes.count - 5
+        let delay = extra <= 0 ? 0 : min(30, pow(2, Double(extra)))
+        if delay == 0 { reenable(); return }
+        guard !reenablePending else { return }
+        reenablePending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.reenablePending = false
+            self?.lastSeen = CACurrentMediaTime() // the gap was ours, not a dead tap
+            reenable()
+        }
+    }
+
+    private func witnessed(_ e: NSEvent) {
+        // While a re-enable is pending the tap is off on purpose.
+        guard !reenablePending else { return }
+        // A live tap ran on this event a moment ago, before the witness got it.
+        let now = CACurrentMediaTime()
+        guard now - lastSeen > 1 else { return }
+        misses += 1
+        // Three in a row, so one odd event cannot trigger it; and at most every 10 s,
+        // so a tap that cannot be fixed is not rebuilt over and over.
+        if misses >= 3, now - lastRebuild >= 10 { rebuildNow() }
+    }
+
+    private func rebuildNow() {
+        misses = 0
+        lastRebuild = CACurrentMediaTime()
+        lastSeen = lastRebuild
+        rebuild?()
+    }
+}
+
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let scroller = SmoothScroller()
     private let ctrlArrows = CtrlArrows()
     private var tap: CFMachPort?
+    private var tapSource: CFRunLoopSource?
+    private let tapHealth = TapHealth()
     /// Side buttons whose mouse-down we swallowed, so the matching mouse-up is swallowed too.
     private var swallowedButtons = Set<Int64>()
     /// Time of the last plain middle click, to detect a double middle click.
@@ -411,12 +497,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
-        if !installTap() {
-            // Wait for the user to grant Accessibility, then retry.
-            permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
-                if self?.installTap() == true { t.invalidate(); self?.rebuildMenu() }
-            }
-        }
+        if !installTap() { waitForPermission() }
+        tapHealth.rebuild = { [weak self] in self?.rebuildTap() }
+        tapHealth.start()
         // Build the menu after the tap attempt so the icon reflects whether it succeeded.
         rebuildMenu()
 
@@ -444,15 +527,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
         tap = port
+        tapSource = src
         return true
+    }
+
+    /// Retry every second until the user grants Accessibility.
+    private func waitForPermission() {
+        guard permissionTimer == nil else { return }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+            guard let self, self.installTap() else { return }
+            t.invalidate()
+            self.permissionTimer = nil
+            self.rebuildMenu()
+        }
+    }
+
+    /// Replace the tap with a fresh one (see TapHealth).
+    private func rebuildTap() {
+        // Without a tap there is nothing to repair; the permission timer is on it.
+        guard let old = tap else { return }
+        CGEvent.tapEnable(tap: old, enable: false)
+        CFMachPortInvalidate(old)
+        if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
+        tap = nil
+        tapSource = nil
+        // Clicks may have gone missing while the tap was dead: a mouse-up we never saw would
+        // leave its button marked as swallowed and eat the next, unrelated mouse-up.
+        swallowedButtons.removeAll()
+        lastMiddleClick = 0
+        if !installTap() { waitForPermission() } // e.g. Accessibility was switched off meanwhile
+        rebuildMenu()
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            tapHealth.switchedOff { [weak self] in
+                if let tap = self?.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            }
             return pass
         }
+        tapHealth.sawEvent()
         // Events we posted ourselves (smooth scroll frames, replayed clicks) go straight through.
         if event.getIntegerValueField(.eventSourceUserData) == SmoothScroller.marker { return pass }
         if type == .otherMouseDown || type == .otherMouseUp {

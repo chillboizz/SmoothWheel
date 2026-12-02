@@ -19,6 +19,7 @@ Icon nằm ở khay hệ thống; bấm chuột trái hoặc phải vào icon đ
 | Nút sườn: Back | Chỉ áp dụng cho app trong bảng `SIDE_BUTTON_APPS`, hiện chỉ có `Telegram.exe`: nút 4 gửi phím Esc. Trình duyệt và Explorer tự hiểu nút sườn nên không cần | Bật |
 | Click giữa 2 lần | Khoá màn hình (`LockWorkStation()`). Click thứ nhất vẫn tới app như bình thường, chỉ click thứ hai (trong thời gian double-click của hệ thống) bị chặn | Bật |
 | Mở cùng Windows | Ghi vào `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | Tắt |
+| Tự gắn lại hook | Windows âm thầm gỡ hook nếu nó chạy quá `LowLevelHooksTimeout`. Mỗi 2 giây app kiểm: con trỏ có di chuyển mà hook không được gọi lần nào thì gắn lại (tối đa 10 giây một lần). Cũng gắn lại ngay khi máy ngủ dậy | Luôn bật |
 | Chỉ một bản chạy | Mutex `Local\SmoothWheel-chillboizz` | — |
 
 Cài đặt lưu ở `HKCU\Software\chillboizz\SmoothWheel` (kiểu DWORD).
@@ -50,7 +51,7 @@ Cross-compile từ macOS bằng Zig (`brew install zig`):
 cd windows && ./build.sh
 ```
 
-Kết quả: `dist/SmoothWheel.exe` (x64).
+Kết quả: `dist/SmoothWheel.exe` (x64). Version ghi trong exe (hộp Giới thiệu và thuộc tính file) lấy từ tag `vX.Y.Z` mới nhất, hoặc từ biến `VERSION` nếu có.
 
 Build trực tiếp trên Windows bằng Visual Studio Build Tools (`cl` + `rc`) hoặc Zig (`winget install zig.zig`). Link với `user32 gdi32 shell32 advapi32 comctl32 dwmapi`, subsystem `windows`.
 

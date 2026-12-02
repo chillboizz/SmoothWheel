@@ -8,6 +8,24 @@ Trackpad và Magic Mouse cuộn mượt sẵn, còn chuột rời thì nhảy t�
 
 *A trackpad or Magic Mouse scrolls smoothly; a regular mouse jumps a notch at a time. SmoothWheel intercepts each wheel notch, swallows it, and replays it as a stream of small scroll steps with an ease-out glide — plus a few mouse gestures: switch desktops, Mission Control, Back/Forward on the side buttons, lock screen.*
 
+## Tải về / Download
+
+Tải bản mới nhất ở trang **[Releases](https://github.com/chillboizz/SmoothWheel/releases/latest)**.
+
+**macOS** — 13 trở lên, chạy được trên cả Apple silicon và Intel:
+
+1. Mở file `SmoothWheel-x.y.z.dmg`, kéo **SmoothWheel** vào **Applications**.
+2. Mở lần đầu: app chưa được Apple công chứng nên macOS sẽ chặn. Vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway**.
+3. Cấp quyền **Accessibility** khi app hỏi (**System Settings → Privacy & Security → Accessibility** → bật SmoothWheel).
+
+App cần quyền Accessibility vì phải đọc và chặn event chuột trên toàn hệ thống, rồi phát ra event cuộn và phím tắt thay thế. Nó không đọc bàn phím.
+
+Cập nhật lên bản mới thì phải bật lại quyền Accessibility: mỗi bản được ký riêng nên macOS coi là một app mới.
+
+**Windows** — 10 và 11: tải `SmoothWheel-x.y.z-windows-x64.exe` rồi chạy, không cần cài. Nếu Defender hoặc SmartScreen chặn, xem [cách xử lý](windows/README.md#defender--smartscreen).
+
+Những gì thay đổi qua từng bản: xem **[CHANGELOG.md](CHANGELOG.md)**.
+
 ## Tính năng / Features
 
 | | macOS | Windows |
@@ -35,35 +53,48 @@ Mọi tính năng đều bật/tắt được trong menu trên thanh menu (macOS
 - **Cmd / Ctrl / Option + lăn** (Windows: Ctrl / Alt / Win + lăn) — giữ nguyên cho app, ví dụ để zoom. Ngoại lệ duy nhất là Ctrl + gạt ngang.
 - **Nút sườn và click giữa khi đang giữ phím bổ trợ** — giữ nguyên cho app. Ngoại lệ duy nhất là Ctrl + nút sườn.
 
+SmoothWheel tự canh bộ bắt sự kiện của mình: khi macOS hoặc Windows âm thầm tắt nó (thường sau khi máy ngủ dậy), app tự gắn lại — không cần thoát và mở lại.
+
 Mục **"Bật smooth scroll"** trong menu chỉ tắt phần cuộn mượt. Các cử chỉ Ctrl, nút sườn và khoá màn hình có công tắc riêng và vẫn chạy khi tắt cuộn mượt.
 
-## macOS
+## Build từ mã nguồn / Build from source
 
-Yêu cầu: macOS 13 trở lên và Xcode Command Line Tools (`xcode-select --install`).
+Cần Xcode Command Line Tools (`xcode-select --install`). Bản Windows cross-compile từ macOS bằng Zig (`brew install zig`).
 
-```bash
-./build.sh install
-```
+| Lệnh | Việc làm |
+|---|---|
+| `./build.sh` | Build `build/SmoothWheel.app` cho chip của máy đang dùng |
+| `./build.sh install` | Build, chép vào `~/Applications` rồi mở app |
+| `UNIVERSAL=1 ./build.sh` | Build một app chạy được cả Apple silicon lẫn Intel |
+| `windows/build.sh` | Build `windows/dist/SmoothWheel.exe` |
 
-Lệnh này build `build/SmoothWheel.app`, chép vào `~/Applications` rồi mở app. Giữa chừng script sẽ hỏi **mật khẩu Mac** để reset quyền Accessibility cũ.
+`./build.sh install` sẽ hỏi **mật khẩu Mac** để xoá quyền Accessibility của bản cũ. Sau đó vào **System Settings → Privacy & Security → Accessibility** bật lại SmoothWheel. Cần bật lại sau **mỗi lần build**, vì app được ký ad-hoc nên chữ ký đổi mỗi lần.
 
-Sau đó vào **System Settings → Privacy & Security → Accessibility** và bật SmoothWheel. Cần bật lại sau **mỗi lần build**, vì app ký ad-hoc nên chữ ký đổi mỗi lần build và macOS coi đó là app mới.
+Toàn bộ app macOS nằm trong một file: [`Sources/main.swift`](Sources/main.swift). Bản Windows là C thuần: [`windows/src/smoothwheel.c`](windows/src/smoothwheel.c); chi tiết riêng của nó ở [`windows/README.md`](windows/README.md).
 
-App cần quyền Accessibility vì phải đọc và chặn event chuột trên toàn hệ thống, rồi phát ra event cuộn và phím tắt thay thế. Nó không đọc bàn phím.
+## Phát hành / Release
 
-Chỉ build mà không cài: `./build.sh`. Toàn bộ app nằm trong một file: [`Sources/main.swift`](Sources/main.swift).
-
-## Windows
-
-Bản port Win32 viết bằng C thuần — một file `.exe`, không cần cài runtime, không cần quyền admin. Mã nguồn: [`windows/src/smoothwheel.c`](windows/src/smoothwheel.c).
-
-Cross-compile từ macOS bằng Zig (`brew install zig`):
+1. Ghi những gì đã đổi vào mục **Chưa phát hành** trong [`CHANGELOG.md`](CHANGELOG.md), rồi commit.
+2. Chạy:
 
 ```bash
-cd windows && ./build.sh
+./build.sh release
 ```
 
-Kết quả ở `windows/dist/SmoothWheel.exe`. Exe chưa được ký số nên Defender hoặc SmartScreen có thể chặn. Cách xử lý, cách build trực tiếp trên Windows và chi tiết từng tính năng: xem [`windows/README.md`](windows/README.md).
+Version **tự tăng** từ tag `vX.Y.Z` mới nhất:
+
+| Lệnh | Ví dụ | Dùng khi |
+|---|---|---|
+| `./build.sh release` | 1.2.3 → 1.2.4 | Chỉ sửa lỗi |
+| `./build.sh release minor` | 1.2.3 → 1.3.0 | Thêm tính năng |
+| `./build.sh release major` | 1.2.3 → 2.0.0 | Thay đổi lớn |
+| `./build.sh release 1.5.0` | → 1.5.0 | Chọn version cụ thể (phải cao hơn bản trước) |
+
+Script build bản universal, đóng `build/SmoothWheel-x.y.z.dmg`, build kèm exe Windows nếu máy có Zig. Sau đó nó biến mục **Chưa phát hành** trong CHANGELOG thành mục của version mới, commit, tạo tag, push và đăng GitHub Release. Ghi chú của bản phát hành gồm hướng dẫn cài và nội dung mục đó.
+
+Script dừng **trước khi build** nếu: chưa cài hoặc chưa đăng nhập GitHub CLI (`brew install gh && gh auth login`), không ở nhánh `main`, còn thay đổi chưa commit, hoặc mục **Chưa phát hành** đang trống.
+
+Thêm `--dry-run` để build DMG và xem trước ghi chú phát hành mà không đổi CHANGELOG, không tag, không push, không đăng.
 
 ## Giấy phép / License
 

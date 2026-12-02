@@ -6,6 +6,7 @@ build/
 
 # Windows build output (rebuild with windows/build.sh)
 windows/dist/
+windows/src/_versioned.rc
 windows.zip
 
 # Prompt cá nhân, không public
