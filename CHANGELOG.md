@@ -6,6 +6,8 @@ Thay đổi mới ghi vào mục **Chưa phát hành**. Khi chạy `./build.sh r
 
 ## [Chưa phát hành]
 
+## [1.1.1] – 2026-12-02
+
 ### Thêm
 - **Tự canh bộ bắt sự kiện.** Trước đây nếu hệ điều hành âm thầm tắt bộ bắt (thường sau khi máy ngủ dậy), con lăn quay lại nhảy từng nấc cho tới khi thoát và mở lại app.
   - macOS: dựng lại event tap khi máy ngủ dậy, khi quay lại phiên đăng nhập, và khi phát hiện tap không còn nhận event dù vẫn báo đang chạy. Nếu macOS tắt tap liên tục thì chờ lâu dần trước khi bật lại, không giành giật với hệ thống.
